@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yukemuri Sketch Judge｜湯けむり落書き審査</title>
+<meta name="description" content="30秒で落書きか一言。PollinationsのAI審査員が採点する、湯けむり町の落書きゲーム。">
+<script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.20/dist/connect.js"></script>
+<style>
+:root{--ink:#263238;--paper:#fff8ec;--accent:#d96c47;--accent2:#2a9d8f;--gold:#e9c46a;--card:#fffdf7;--muted:#6b7a80}
+*{box-sizing:border-box}body{margin:0;font-family:"Hiragino Maru Gothic ProN","Yu Gothic UI",system-ui,sans-serif;color:var(--ink);background:linear-gradient(180deg,#bfe3ea 0,#eaf6f3 34%,#fff3df 100%);min-height:100vh}
+header{padding:20px 16px 4px;text-align:center;position:relative;overflow:hidden}
+.steam{position:absolute;inset:auto 0 -30px;height:120px;background:radial-gradient(ellipse at 20% 100%,rgba(255,255,255,.9),transparent 60%),radial-gradient(ellipse at 55% 110%,rgba(255,255,255,.85),transparent 60%),radial-gradient(ellipse at 85% 100%,rgba(255,255,255,.9),transparent 60%);pointer-events:none}
+h1{margin:0;font-size:clamp(28px,6vw,46px);letter-spacing:.02em}
+h1 .en{display:block;font-size:clamp(13px,2.6vw,17px);color:var(--accent);letter-spacing:.28em;text-transform:uppercase;margin-top:4px}
+.sub{color:var(--muted);margin:8px 0 0}
+main{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.card{background:var(--card);border:2px solid #f0dfc2;border-radius:20px;padding:18px;box-shadow:0 10px 30px rgba(90,60,20,.10)}
+.prompt-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.prompt-label{font-size:13px;color:var(--accent);font-weight:700;letter-spacing:.15em}
+#promptText{font-size:clamp(22px,4.5vw,32px);font-weight:800;margin:2px 0}
+.timer{font-size:34px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--accent2)}
+.timer.low{color:#c0392b}
+.bar{height:10px;background:#eee2cc;border-radius:99px;overflow:hidden;margin-top:10px}
+.bar>i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--accent2),var(--gold),var(--accent));transition:width .2s linear}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+button{font:inherit;cursor:pointer;border-radius:99px;border:2px solid #e8d5b5;background:#fff;padding:9px 18px;font-weight:700;color:var(--ink)}
+button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-size:18px;padding:13px 30px}
+button.on{background:var(--accent2);border-color:var(--accent2);color:#fff}
+#drawWrap{position:relative}
+canvas#pad{width:100%;aspect-ratio:4/3;background:#fff;border:2px dashed #d9c9a8;border-radius:16px;touch-action:none;display:block}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.swatch{width:34px;height:34px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #ddd;padding:0}
+.swatch.on{box-shadow:0 0 0 3px var(--ink)}
+input[type=text],select{font:inherit;padding:12px 14px;border:2px solid #e8d5b5;border-radius:14px;width:100%;background:#fff}
+label.small{font-size:13px;color:var(--muted);font-weight:700;display:block;margin:12px 0 6px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:720px){.grid2{grid-template-columns:1fr}}
+.connect-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.note{font-size:13px;color:var(--muted);line-height:1.6}
+#result{display:none}
+.rank{font-size:64px;font-weight:900;color:var(--accent);line-height:1}
+.scores{display:grid;gap:8px;margin:14px 0}
+.score{display:grid;grid-template-columns:120px 1fr 44px;gap:10px;align-items:center;font-weight:700}
+.score .bar{margin:0}.score b{text-align:right;font-variant-numeric:tabular-nums}
+#comment{font-size:18px;line-height:1.7;background:#fff3df;border-radius:14px;padding:14px}
+#cardImg{width:100%;border-radius:16px;border:2px solid #f0dfc2}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+#status{min-height:1.4em;font-weight:700;color:var(--accent2)}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:8px 16px 32px;line-height:1.7}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <h1>♨️ 湯けむり落書き審査<span class="en">Yukemuri Sketch Judge</span></h1>
+  <p class="sub">30秒で落書きか一言。AI審査員が「伝わりやすさ・独創性・湯けむり町らしさ」で採点します。</p>
+  <div class="steam"></div>
+</header>
+<main>
+  <section class="card">
+    <div class="prompt-row">
+      <div>
+        <div class="prompt-label">今日のお題 / TODAY'S PROMPT</div>
+        <div id="promptText"></div>
+        <div class="note" id="promptDate"></div>
+      </div>
+      <div style="text-align:center">
+        <div class="timer" id="timer">30.0</div>
+        <button id="startBtn" class="primary">▶ スタート</button>
+      </div>
+    </div>
+    <div class="bar"><i id="timeBar"></i></div>
+  </section>
+
+  <section class="card">
+    <div class="tabs">
+      <button id="tabDraw" class="on">✏️ 落書きで勝負</button>
+      <button id="tabText">💬 一言で勝負</button>
+    </div>
+    <div id="drawPane">
+      <div id="drawWrap"><canvas id="pad" width="800" height="600"></canvas></div>
+      <div class="tools" id="tools"></div>
+    </div>
+    <div id="textPane" style="display:none">
+      <label class="small" for="caption">キャッチコピー（一言でお題に答えてね）</label>
+      <input type="text" id="caption" maxlength="60" placeholder="例：湯気の向こうで、ほっと一息。">
+      <div class="note" id="charCount">0 / 60</div>
+    </div>
+    <label class="small" for="caption2">作品タイトル・ひとこと（任意、落書きモードでもOK）</label>
+    <input type="text" id="caption2" maxlength="60" placeholder="例：ゆげまる、誕生。">
+  </section>
+
+  <section class="card">
+    <div class="connect-row">
+      <div>
+        <strong>🤖 AI審査員（Pollinations）</strong>
+        <div class="note">接続すると、あなたのPollinations残高（Quest credit可）でAIが審査します。未接続・失敗時はローカル審査員が採点するので、そのまま遊べます。</div>
+      </div>
+      <polli-connect budget="1" expiry="7" models="text" label="Pollinationsに接続"></polli-connect>
+    </div>
+    <label class="small" for="model">審査モデル</label>
+    <select id="model">
+      <option value="openai/gpt-5.4-nano" selected>標準審査員 openai/gpt-5.4-nano（Quest credit対応・画像対応）</option>
+      <option value="anthropic/claude-sonnet-5.6">特別審査員 anthropic/claude-sonnet-5.6（paid-only・任意）</option>
+    </select>
+    <div class="actions">
+      <button id="judgeBtn" class="primary">♨️ 審査してもらう</button>
+      <span id="status"></span>
+    </div>
+  </section>
+
+  <section class="card" id="result">
+    <div class="grid2">
+      <div>
+        <div class="prompt-label">審査結果</div>
+        <div style="display:flex;gap:16px;align-items:baseline"><div class="rank" id="rank">-</div><div><div id="total" style="font-size:26px;font-weight:800"></div><div class="note" id="judgeName"></div></div></div>
+        <div class="scores" id="scores"></div>
+        <div id="comment"></div>
+        <div class="actions">
+          <button id="againBtn">🔁 もう一回</button>
+          <button id="downloadBtn">🖼️ 結果カードを保存</button>
+          <button id="copyBtn">📋 結果をコピー</button>
+        </div>
+      </div>
+      <div><img id="cardImg" alt="結果カード"></div>
+    </div>
+  </section>
+</main>
+<footer>
+  Built for Pollinations Quest <a href="https://github.com/pollinations/pollinations/issues/23939">#23939</a> “A game the AI judges: words or doodles”.<br>
+  Pollinations is the only backend. Players connect with Pollinations Pay and pay from their own balance; the default judge runs on Quest credit.
+</footer>
+
+<script>
+"use strict";
+const PROMPTS=[
+ "温泉宿の新しいマスコット","湯けむり町のゆるキャラ","露天風呂の守り神","温泉たまごのヒーロー",
+ "湯上がりの一杯を表す一言","雪の日の温泉街ポスター","足湯で出会った不思議な客","湯の花の妖精",
+ "旅館の女将の秘密道具","温泉街の新しい名物","湯けむりロケット","カピバラ温泉の看板",
+ "湯船に浮かぶ夢","温泉街の探偵","湯上がり美人の秘密","源泉かけ流しの歌のタイトル",
+ "湯けむり町の天気予報士","下駄の音がする路地","温泉宿の朝ごはんの王様","湯の町の大発明"
+];
+const $=id=>document.getElementById(id);
+const today=new Date();
+const dayKey=today.getFullYear()+"-"+String(today.getMonth()+1).padStart(2,"0")+"-"+String(today.getDate()).padStart(2,"0");
+let seed=0;for(const c of dayKey)seed=(seed*31+c.charCodeAt(0))>>>0;
+const prompt=PROMPTS[seed%PROMPTS.length];
+$("promptText").textContent=prompt;
+$("promptDate").textContent=dayKey+" のお題（毎日変わります）";
+
+// --- drawing ---
+const pad=$("pad"),ctx=pad.getContext("2d");
+ctx.fillStyle="#fff";ctx.fillRect(0,0,pad.width,pad.height);
+ctx.lineCap="round";ctx.lineJoin="round";
+let color="#263238",brush=8,drawing=false,last=null,strokes=[],current=null,usedColors=new Set();
+const COLORS=["#263238","#d96c47","#2a9d8f","#e9c46a","#e76f9a","#457b9d","#8a5a44","#ffffff"];
+const tools=$("tools");
+COLORS.forEach(c=>{
+  const b=document.createElement("button");b.className="swatch"+(c===color?" on":"");b.style.background=c;b.title=c==="#ffffff"?"消しゴム":c;
+  b.onclick=()=>{color=c;document.querySelectorAll(".swatch").forEach(s=>s.classList.toggle("on",s===b));};
+  tools.appendChild(b);
+});
+[4,8,16].forEach(w=>{
+  const b=document.createElement("button");b.textContent="● "+w;b.onclick=()=>brush=w;tools.appendChild(b);
+});
+const undoBtn=document.createElement("button");undoBtn.textContent="↩ 戻す";
+undoBtn.onclick=()=>{strokes.pop();redraw();};tools.appendChild(undoBtn);
+const clearBtn=document.createElement("button");clearBtn.textContent="🧹 全消し";
+clearBtn.onclick=()=>{strokes=[];usedColors.clear();redraw();};tools.appendChild(clearBtn);
+function redraw(){
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,pad.width,pad.height);
+  for(const s of strokes){ctx.strokeStyle=s.color;ctx.lineWidth=s.width;ctx.beginPath();
+    s.points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();}
+}
+function pos(e){const r=pad.getBoundingClientRect();return[(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height];}
+pad.addEventListener("pointerdown",e=>{if(!running)return;drawing=true;pad.setPointerCapture(e.pointerId);
+  current={color,width:color==="#ffffff"?brush*3:brush,points:[pos(e)]};strokes.push(current);
+  if(color!=="#ffffff")usedColors.add(color);redraw();});
+pad.addEventListener("pointermove",e=>{if(!drawing||!running)return;current.points.push(pos(e));redraw();});
+addEventListener("pointerup",()=>drawing=false);
+
+// --- mode ---
+let mode="draw";
+function setMode(m){mode=m;$("tabDraw").classList.toggle("on",m==="draw");$("tabText").classList.toggle("on",m==="text");
+  $("drawPane").style.display=m==="draw"?"":"none";$("textPane").style.display=m==="text"?"":"none";}
+$("tabDraw").onclick=()=>setMode("draw");$("tabText").onclick=()=>setMode("text");
+$("caption").addEventListener("input",e=>$("charCount").textContent=e.target.value.length+" / 60");
+
+// --- timer ---
+let running=false,remain=30,timerId=null,startedAt=null;
+function showTime(){$("timer").textContent=remain.toFixed(1);$("timer").classList.toggle("low",remain<=5);
+  $("timeBar").style.width=(remain/30*100)+"%";}
+$("startBtn").onclick=()=>{
+  if(running)return;running=true;remain=30;startedAt=Date.now();$("startBtn").disabled=true;$("startBtn").textContent="描いて！";
+  $("status").textContent=mode==="draw"?"30秒で描いてね！":"30秒で一言考えてね！";
+  timerId=setInterval(()=>{remain=Math.max(0,30-(Date.now()-startedAt)/1000);showTime();
+    if(remain<=0){clearInterval(timerId);running=false;$("startBtn").disabled=false;$("startBtn").textContent="▶ もう一度スタート";
+      $("status").textContent="⏰ 時間切れ！審査してもらおう。";}},100);
+};
+showTime();
+
+// --- local fallback judge ---
+function localJudge(){
+  const cap=($("caption").value+" "+$("caption2").value).trim();
+  let clarity,originality,yukemuri;
+  if(mode==="draw"){
+    const pts=strokes.reduce((a,s)=>a+s.points.length,0);
+    let minX=1e9,maxX=-1,minY=1e9,maxY=-1;
+    strokes.forEach(s=>s.points.forEach(p=>{minX=Math.min(minX,p[0]);maxX=Math.max(maxX,p[0]);minY=Math.min(minY,p[1]);maxY=Math.max(maxY,p[1]);}));
+    const cover=pts?((maxX-minX)/800)*((maxY-minY)/600):0;
+    clarity=Math.round(Math.min(96,28+Math.min(40,pts/6)+cover*90));
+    originality=Math.round(Math.min(97,34+usedColors.size*9+Math.min(26,strokes.length*3)));
+    yukemuri=Math.round(Math.min(96,40+(/湯|温泉|ゆげ|湯気|風呂|旅館|宿/.test(cap)?34:8)+usedColors.size*4));
+    if(!pts){clarity=5;originality=5;yukemuri=5;}
+  }else{
+    const t=$("caption").value.trim();
+    clarity=Math.round(Math.min(96,20+Math.min(46,t.length*2.2)+(/[。！？]/.test(t)?12:0)));
+    originality=Math.round(Math.min(97,30+new Set(t).size*2.4));
+    yukemuri=Math.round(Math.min(97,26+(/湯|温泉|ゆげ|湯気|風呂|旅館|宿|ほっと|ぽかぽか/.test(t)?48:10)));
+    if(!t){clarity=5;originality=5;yukemuri=5;}
+  }
+  const total=Math.round((clarity+originality+yukemuri)/3);
+  const comments=[
+    "湯気の向こうに、ちゃんと物語が見えるよ。女将もにっこり。",
+    "大胆でいいね！源泉かけ流しみたいな勢いがある。",
+    "もう少し湯けむり町の空気を足すと、名物になれそう。",
+    "ほっとする一作。足湯で眺めたい感じだね。",
+    "独創性が光ってる。温泉街の看板にしたいくらい。"
+  ];
+  return{clarity,originality,yukemuri,total,comment:comments[total%comments.length],judge:"ローカル審査員（オフライン）"};
+}
+
+// --- Pollinations judge ---
+async function pollinationsJudge(apiKey){
+  const cap=($("caption").value+" "+$("caption2").value).trim();
+  const instruction=
+`あなたは温泉街「湯けむり町」の落書き審査員です。今日のお題は「${prompt}」です。`+
+(mode==="draw"?"添付画像はプレイヤーが30秒で描いた落書きです。":"プレイヤーの一言は「"+$("caption").value.trim()+"」です。")+
+(cap?`作品のひとことは「${cap}」です。`:"")+
+`次の3項目を各0〜100点で採点し、理由を込めた審査員コメントを日本語で2文以内で書いてください。`+
+`JSONだけを返してください: {"clarity":数,"originality":数,"yukemuri":数,"comment":"..."}`+
+` clarity=伝わりやすさ, originality=独創性, yukemuri=湯けむり町らしさ。甘すぎず、でも温かく。`;
+  const content=[{type:"text",text:instruction}];
+  if(mode==="draw")content.push({type:"image_url",image_url:{url:pad.toDataURL("image/png"),detail:"low"}});
+  const res=await fetch("https://gen.pollinations.ai/v1/chat/completions",{
+    method:"POST",
+    headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},
+    body:JSON.stringify({model:$("model").value||"openai/gpt-5.4-nano",messages:[{role:"user",content}],response_format:{type:"json_object"}})
+  });
+  if(!res.ok)throw new Error("Pollinations API "+res.status);
+  const data=await res.json();
+  const text=data.choices[0].message.content;
+  const j=JSON.parse(text.slice(text.indexOf("{"),text.lastIndexOf("}")+1));
+  const clamp=v=>Math.max(0,Math.min(100,Math.round(Number(v)||0)));
+  const clarity=clamp(j.clarity),originality=clamp(j.originality),yukemuri=clamp(j.yukemuri);
+  return{clarity,originality,yukemuri,total:Math.round((clarity+originality+yukemuri)/3),
+    comment:String(j.comment||"審査員は湯気に包まれて言葉を失った…！"),
+    judge:"AI審査員（"+($("model").value||"openai/gpt-5.4-nano")+"）"};
+}
+
+function rankOf(t){return t>=90?"S":t>=80?"A":t>=70?"B":t>=55?"C":t>=40?"D":"湯";}
+let lastResult=null;
+function renderResult(r){
+  lastResult=r;
+  $("result").style.display="block";
+  $("rank").textContent=rankOf(r.total);
+  $("total").textContent=r.total+" 点";
+  $("judgeName").textContent=r.judge+" ／ お題: "+prompt;
+  const rows=[["伝わりやすさ",r.clarity],["独創性",r.originality],["湯けむり町らしさ",r.yukemuri]];
+  $("scores").innerHTML=rows.map(([n,v])=>
+    `<div class="score"><span>${n}</span><div class="bar"><i style="width:${v}%"></i></div><b>${v}</b></div>`).join("");
+  $("comment").textContent="♨️ "+r.comment;
+  makeCard(r);
+  try{const h=JSON.parse(localStorage.getItem("ysj-history")||"[]");
+    h.push({date:dayKey,prompt,total:r.total,rank:rankOf(r.total)});localStorage.setItem("ysj-history",JSON.stringify(h.slice(-30)));}catch(e){}
+  $("result").scrollIntoView({behavior:"smooth"});
+}
+function makeCard(r){
+  const c=document.createElement("canvas");c.width=1080;c.height=1350;const g=c.getContext("2d");
+  const grad=g.createLinearGradient(0,0,0,1350);grad.addColorStop(0,"#bfe3ea");grad.addColorStop(.5,"#fff3df");grad.addColorStop(1,"#ffe3c2");
+  g.fillStyle=grad;g.fillRect(0,0,1080,1350);
+  g.fillStyle="#263238";g.textAlign="center";
+  g.font="bold 44px sans-serif";g.fillText("♨️ 湯けむり落書き審査",540,90);
+  g.font="28px sans-serif";g.fillStyle="#6b7a80";g.fillText(dayKey+" のお題",540,140);
+  g.font="bold 52px sans-serif";g.fillStyle="#263238";g.fillText(prompt,540,205);
+  if(mode==="draw"){g.fillStyle="#fff";g.fillRect(90,250,900,675);g.drawImage(pad,90,250,900,675);}
+  else{g.fillStyle="#fff";g.fillRect(90,250,900,675);g.fillStyle="#263238";g.font="bold 56px sans-serif";
+    wrapText(g,"「"+($("caption").value.trim()||"（無言）")+"」",540,560,820,72);}
+  g.fillStyle="#d96c47";g.font="900 150px sans-serif";g.textAlign="left";g.fillText(rankOf(r.total),110,1120);
+  g.fillStyle="#263238";g.font="bold 64px sans-serif";g.fillText(r.total+" 点",330,1105);
+  g.font="34px sans-serif";
+  g.fillText(`伝わり ${r.clarity} ／ 独創性 ${r.originality} ／ 湯けむり ${r.yukemuri}`,330,1170);
+  g.font="30px sans-serif";g.fillStyle="#6b7a80";g.textAlign="center";
+  wrapText(g,r.comment,540,1245,920,40);
+  g.font="24px sans-serif";g.fillText("Yukemuri Sketch Judge × Pollinations",540,1320);
+  $("cardImg").src=c.toDataURL("image/png");
+}
+function wrapText(g,text,x,y,maxW,lh){
+  const chars=[...text];let line="",yy=y;
+  for(const ch of chars){if(g.measureText(line+ch).width>maxW){g.fillText(line,x,yy);line=ch;yy+=lh;}else line+=ch;}
+  if(line)g.fillText(line,x,yy);
+}
+
+$("judgeBtn").onclick=async()=>{
+  if(running){clearInterval(timerId);running=false;$("startBtn").disabled=false;$("startBtn").textContent="▶ スタート";}
+  const connect=document.querySelector("polli-connect");
+  const apiKey=connect&&connect.apiKey;
+  $("judgeBtn").disabled=true;
+  try{
+    if(apiKey){
+      $("status").textContent="🤖 AI審査員が湯気の向こうで考え中…";
+      renderResult(await pollinationsJudge(apiKey));
+      $("status").textContent="審査完了！";
+    }else{
+      $("status").textContent="未接続なのでローカル審査員が採点したよ。接続するとAI審査になるよ。";
+      renderResult(localJudge());
+    }
+  }catch(err){
+    console.warn(err);
+    $("status").textContent="AI審査に失敗したので、ローカル審査員が採点したよ。";
+    renderResult(localJudge());
+  }finally{$("judgeBtn").disabled=false;}
+};
+$("againBtn").onclick=()=>{$("result").style.display="none";strokes=[];usedColors.clear();redraw();
+  $("caption").value="";$("caption2").value="";remain=30;showTime();window.scrollTo({top:0,behavior:"smooth"});};
+$("downloadBtn").onclick=()=>{const a=document.createElement("a");a.href=$("cardImg").src;
+  a.download="yukemuri-sketch-judge-"+dayKey+".png";a.click();};
+$("copyBtn").onclick=async()=>{if(!lastResult)return;
+  const t=`♨️湯けむり落書き審査「${prompt}」${rankOf(lastResult.total)}ランク ${lastResult.total}点\n${lastResult.comment}`;
+  try{await navigator.clipboard.writeText(t);$("status").textContent="結果をコピーしたよ。";}catch(e){$("status").textContent=t;}};
+</script>
+</body>
+</html>
