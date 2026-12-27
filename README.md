@@ -1,5 +1,7 @@
 # Yukemuri Sketch Judge｜湯けむり落書き審査
 
+[![Made with pollinations.ai](https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg)](https://pollinations.ai/?ref=badge)
+
 30秒で落書きか一言。AI審査員が「伝わりやすさ・独創性・湯けむり町らしさ」で採点し、
 審査員コメントとランク、スクリーンショット映えする結果カードを返すブラウザゲームです。
 
