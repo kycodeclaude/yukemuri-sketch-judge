@@ -116,6 +116,7 @@ a{color:var(--accent)}
         <div class="prompt-label">審査結果</div>
         <div style="display:flex;gap:16px;align-items:baseline"><div class="rank" id="rank">-</div><div><div id="total" style="font-size:26px;font-weight:800"></div><div class="note" id="judgeName"></div></div></div>
         <div class="scores" id="scores"></div>
+        <div class="note" id="fallbackNote" style="display:none;margin:8px 0"></div>
         <div id="comment"></div>
         <div class="actions">
           <button id="againBtn">🔁 もう一回</button>
@@ -201,7 +202,7 @@ $("startBtn").onclick=()=>{
 showTime();
 
 // --- local fallback judge ---
-function localJudge(){
+function localJudge(reason){
   const cap=($("caption").value+" "+$("caption2").value).trim();
   let clarity,originality,yukemuri;
   if(mode==="draw"){
@@ -228,7 +229,18 @@ function localJudge(){
     "ほっとする一作。足湯で眺めたい感じだね。",
     "独創性が光ってる。温泉街の看板にしたいくらい。"
   ];
-  return{clarity,originality,yukemuri,total,comment:comments[total%comments.length],judge:"ローカル審査員（オフライン）"};
+  return{clarity,originality,yukemuri,total,comment:comments[total%comments.length],judge:"ローカル審査員（オフライン）",note:reason||""};
+}
+function fallbackReason(err){
+  const msg=String(err&&err.message||err||"");
+  const status=(msg.match(/Pollinations API (\d{3})/)||[])[1];
+  if(status==="401"||status==="403")return "AI審査に接続できませんでした（認証・権限エラー "+status+"）。接続状態を確認してね。代わりにローカル審査員が採点しました。";
+  if(status==="402")return "AI審査に使える残高が足りませんでした（402）。代わりにローカル審査員が採点しました。";
+  if(status==="429")return "AI審査が混み合っています（429）。少し待って再試行できるよ。代わりにローカル審査員が採点しました。";
+  if(status&&Number(status)>=500)return "AI審査のサーバー側でエラーが起きました（"+status+"）。代わりにローカル審査員が採点しました。";
+  if(status)return "AI審査でエラーが起きました（"+status+"）。代わりにローカル審査員が採点しました。";
+  if(err instanceof SyntaxError)return "AI審査の返答を読み取れませんでした。代わりにローカル審査員が採点しました。";
+  return "AI審査に接続できませんでした（通信エラー）。代わりにローカル審査員が採点しました。";
 }
 
 // --- Pollinations judge ---
@@ -270,6 +282,8 @@ function renderResult(r){
   const rows=[["伝わりやすさ",r.clarity],["独創性",r.originality],["湯けむり町らしさ",r.yukemuri]];
   $("scores").innerHTML=rows.map(([n,v])=>
     `<div class="score"><span>${n}</span><div class="bar"><i style="width:${v}%"></i></div><b>${v}</b></div>`).join("");
+  $("fallbackNote").textContent=r.note||"";
+  $("fallbackNote").style.display=r.note?"block":"none";
   $("comment").textContent="♨️ "+r.comment;
   makeCard(r);
   try{const h=JSON.parse(localStorage.getItem("ysj-history")||"[]");
@@ -313,13 +327,15 @@ $("judgeBtn").onclick=async()=>{
       renderResult(await pollinationsJudge(apiKey));
       $("status").textContent="審査完了！";
     }else{
-      $("status").textContent="未接続なのでローカル審査員が採点したよ。接続するとAI審査になるよ。";
-      renderResult(localJudge());
+      const reason="Pollinations未接続のため、ローカル審査員が採点しました。接続するとAI審査になります。";
+      $("status").textContent=reason;
+      renderResult(localJudge(reason));
     }
   }catch(err){
     console.warn(err);
-    $("status").textContent="AI審査に失敗したので、ローカル審査員が採点したよ。";
-    renderResult(localJudge());
+    const reason=fallbackReason(err);
+    $("status").textContent=reason;
+    renderResult(localJudge(reason));
   }finally{$("judgeBtn").disabled=false;}
 };
 $("againBtn").onclick=()=>{$("result").style.display="none";strokes=[];usedColors.clear();redraw();
